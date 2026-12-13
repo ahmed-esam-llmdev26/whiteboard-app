@@ -1,100 +1,146 @@
-# Whiteboard (Windows desktop, offline)
+<p align="center">
+  <img src="docs/icon.png" width="96" alt="Whiteboard icon">
+</p>
 
-A single-user, offline desktop whiteboard built as a replacement for the retired Microsoft Whiteboard app (standalone apps retired 16 October 2026). Pen-first ink, local boards, no accounts, no network.
+<h1 align="center">Whiteboard</h1>
+
+<p align="center">
+  An offline whiteboard for Windows, built to replace the Microsoft Whiteboard desktop app that retires in October 2026.
+</p>
+
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0b6bcb">
+  <img alt="Electron" src="https://img.shields.io/badge/Electron-33-47848f">
+  <img alt="React" src="https://img.shields.io/badge/React-18-149eca">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.2.8-2f855a">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-6b7280">
+</p>
+
+![The app on a lesson board](docs/screenshots/hero.png)
+
+Microsoft is retiring the standalone Whiteboard apps on 16 October 2026, and the
+web version wants an account and a connection. This is the desktop app without
+either: it opens on a blank board, writes to a local database, and never calls
+the network. It is built for one person with a pen, not for teams.
+
+## What it does
+
+**Ink.** Real pointer pressure and coalesced samples, so a stroke gets thinner
+where you press lighter. Three pen sizes, a highlighter, a stroke eraser, a
+laser pointer, and sixteen colours. Ink to shape turns a rough drawing into a
+line, rectangle, triangle, diamond, ellipse or circle. The ruler gives you a
+straight edge you can drag and rotate. Select ink and press Text to convert
+handwriting to text with Windows Ink, offline.
+
+**Objects.** Sticky notes in the eight Microsoft colours, text boxes, eleven
+shapes, images, LaTeX equations, reaction stickers. Notes shrink their text to
+fit instead of cutting it off. Text takes bold, italic, size, bullets and
+alignment. A note grid drops a 2x2, 3x3 or 4x4 block of notes at once. Objects
+rotate, lock, hide for staged reveals, and duplicate with Ctrl+D.
+
+**Selection.** Click, marquee, Ctrl+click to add, or a lasso around loose
+content. Snapping guides while you drag, corner handles to resize, arrow keys to
+nudge, align and distribute for a multi-selection, and a selection that exports
+as its own PNG.
+
+**Presenting.** Hide objects and reveal them one at a time with Space. Step
+badges number themselves in reading order. Quiz cards hold a question with a
+hidden answer. Lesson packs run several boards in order with Back and Next. The
+timer has a chime and a large countdown. Read the board aloud with the system
+voices. Record the board with the microphone and play it back inside the app.
+
+**Files.** Boards live in a gallery with live thumbnails, search, and sort.
+Autosave runs 700 ms after the last change, and version history keeps the last
+30 snapshots with restore. Export to PNG, transparent PNG, PDF or real vector
+SVG; insert a PDF as page images; copy a board to the clipboard as an image;
+paste an image or text straight in.
+
+**Desktop.** A single exe, no installer and no account. Handwriting recognition
+uses the Windows Ink recogniser through PowerShell, so nothing leaves the
+machine. Everything else runs in the Electron renderer.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/gallery-search.png" alt="Board gallery with search"><br><sub>The gallery, with search and thumbnails</sub></td>
+<td width="50%"><img src="docs/screenshots/version-history.png" alt="Version history"><br><sub>Version history, 30 snapshots per board</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/text-format.png" alt="Text formatting"><br><sub>Text formatting follows the wrapped lines</sub></td>
+<td><img src="docs/screenshots/quiz-revealed.png" alt="Quiz card"><br><sub>A quiz card with the answer shown</sub></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/lesson-pack.png" alt="Lesson pack"><br><sub>Lesson packs step through several boards</sub></td>
+<td><img src="docs/screenshots/timer-big.png" alt="Presentation timer"><br><sub>The presentation timer</sub></td>
+</tr>
+</table>
+
+## How it is built
+
+![Architecture](docs/architecture.svg)
+
+The parts that took the most care:
+
+- **Ink stays at 60 fps.** A finished board is drawn once into a cached bitmap,
+  and only the stroke in progress is redrawn each frame. The cache key includes
+  the board id, so switching boards never shows the previous board's pixels.
+- **One coordinate system.** Objects live in board coordinates; the camera maps
+  them to the screen. Drawing, hit testing, resizing, rotation and the selection
+  box all go through the same transform, which is why rotated objects behave.
+- **Everything is undoable.** Each mutation records its own reverse, so a drag,
+  a resize, a shape conversion or a text edit is exactly one Ctrl+Z.
+- **Exports are real.** The SVG export writes ink and shapes as paths and text as
+  text, not a bitmap wrapped in a file.
+- **The desktop shell is thin.** `desktop/main.js` opens the window and exposes
+  four IPC calls (Windows Ink, clipboard image, save dialog, file read). The
+  renderer is the same build that runs in a browser during development.
 
 ## Run it
 
-    npm install
-    npm run dev      # dev server
-    npm run build    # static build in dist/
-    npm run preview  # serve the built app
-
-The desktop wrapper loads dist/ inside Electron; the same files run in a browser for development.
+```bash
+npm install
+npm run dev        # dev server on http://localhost:5173
+npm run build      # static build into dist/
+npm run preview    # serve the build
+npm start          # open the desktop shell against an existing build
+```
 
 ## Build the Windows app
 
-    npm install
-    npm run dist:win        # -> release/win-unpacked/Whiteboard.exe
-    npm run dist:portable   # -> release/Whiteboard-0.2.8-portable.exe (single file)
+```bash
+npm install
+npm run dist:win        # -> release/win-unpacked/Whiteboard.exe
+npm run dist:portable   # -> release/Whiteboard-<version>-portable.exe (one file)
+```
 
-`dist:win` builds the web app, copies it into `desktop/dist`, then wraps `desktop/`
-(Electron main process, preload bridge, and the PowerShell script that talks to
-Windows Ink) into a Windows build with electron-builder. Nothing is downloaded at
-runtime and no account is needed.
+`dist:win` builds the web app, copies it into `desktop/dist`, then wraps
+`desktop/` with electron-builder. Nothing is downloaded at runtime.
 
-To just run the desktop shell against a build you already have:
-
-    npm run build
-    npx electron desktop/main.js
-
-Handwriting to text needs Windows: it calls Windows Ink through
-`desktop/ink-recognize.ps1`. On other platforms that one feature reports that it
-is unavailable and leaves the ink alone.
-
-## Screenshots
-
-![Board](docs/screenshots/after-board.png)
-![Gallery search](docs/screenshots/gallery-search.png)
-![Version history](docs/screenshots/version-history.png)
-![Quiz card](docs/screenshots/quiz-revealed.png)
-![Lesson pack](docs/screenshots/lesson-pack.png)
-![Timer](docs/screenshots/timer-big.png)
-
-## What works
-
-- Pen-first ink: real pointer pressure, coalesced pointer samples, perfect-freehand outlines, two-layer rendering (cached board plus the live stroke).
-- Tools: three pen sizes, highlighter, stroke eraser, laser pointer, 16 colours.
-- Objects: sticky notes (eight Microsoft note colours, in-place text editing), text boxes, eleven shapes, images from disk.
-- Selection: click, marquee drag, Ctrl+click to add, lasso (Alt+Q) around any content, move with snapping guides, corner handles to resize a shape, note or image, arrow-key nudge, Alt+arrow rotate, Ctrl+Shift+[ ] to send back or bring forward.
-- Ruler (Alt+R, or Create > Ruler): a bar you drag and rotate; strokes drawn along it come out straight.
-- Ink to shape (Alt+B): turns a drawn stroke into the shape it looks like - line, rectangle, triangle, diamond, ellipse or circle.
-- Templates (Create > Templates): brainstorm, kanban, weekly planner, retrospective, SWOT, flowchart, dropped in as editable objects.
-- Exports: PNG, transparent PNG, PDF and a real vector SVG (ink and shapes as paths, text as text).
-- Documents: insert a PDF as page images (Create > Documents, up to 8 pages), export the board as a PDF (Settings > Export as PDF) or a PNG.
-- Canvas: pan and zoom, dot/grid/lines/plain backgrounds, full board rendering at device pixel ratio.
-- Boards: gallery with live thumbnails, create, rename, duplicate, delete, autosave about 700 ms after the last change.
-- Reactions: the eight from the create panel (star, heart, check, cross, thumbs up, question, smiley, clap), drawn as vector stickers so they survive export unchanged.
-- Note grids: a note, or a 2x2, 3x3 or 4x4 grid of notes in the current note colour.
-- Locked content: right-click an object and Lock to pin it; a locked object cannot be moved, resized, erased or deleted until you unlock it. Right-click empty canvas to Unlock all.
-- Handwriting to text: select ink and press Text in the selection menu. The packaged app reads it with Windows Ink (offline, nothing downloaded); if recognition is unavailable or returns nothing the ink stays as ink and a short message says so. One undo step puts the ink back.
-- Rotation: select an object and drag the round handle above it; Shift snaps to 15 degrees. Rotation is honoured by drawing, hit testing, resizing and the selection box.
-- Progressive reveal: Hide an object to stage it, then Present and press Space (or Reveal next) to bring the staged objects in one at a time. Reset puts them back.
-- Equations: Create > Equations takes LaTeX and renders it with KaTeX, inline fonts included, so it draws on the board and exports the same way. Click an equation and choose Edit to change it.
-- Session recording: the record button captures the board plus the microphone and saves a WebM you can play back in the app, download or delete. Recordings live in their own local store.
-- Undo/redo with Ctrl+Z and Ctrl+Y; every drag, resize and conversion is one step.
-- Shortcuts: Alt+S select, Alt+Q lasso, Alt+W pen, Alt+H highlighter, Alt+X eraser, Alt+L laser, Alt+R ruler, Alt+B ink to shape, Space+drag pan, Ctrl+wheel zoom.
-
-- Shapes gallery (11 shapes drawn out at size in one drag), Shift constrains to a square.
-- Text formatting: bold, italic, size, bullets and alignment, with the selection box following the wrapped lines.
-- Notes shrink their text to fit instead of cutting it off.
-- Find on the board (Ctrl+F) marks every match inside the text and steps between them.
-- Version history: a version every 30 seconds of work, up to 30 per board, with Restore.
-- Paste an image or text straight from the clipboard (Ctrl+V).
-- Custom templates: save the current board as a template, insert it, delete it.
-- Export just the selection as a PNG (select two or more objects, then Export).
-- Step badges that renumber themselves by reading order.
-- Timer chime and a large countdown while presenting.
-- Align and distribute for a multi-selection.
-- Quiz cards: a question with a hidden answer, flipped by clicking the footer.
-- Voice notes pinned to any object, recorded from the microphone and played from the speaker badge.
-- Read the board aloud with the system voices (offline).
-- Lesson packs: an ordered run through several boards, with Back / Next / Exit while presenting.
-- Gallery search and sort by last edited or name.
-
-## Not built yet
-
-The remaining lesser shortcuts. Recordings are WebM; MP4 would need a transcoder. Collaboration is out of scope: this build is single-user and offline.
+Handwriting to text needs Windows, because it calls `desktop/ink-recognize.ps1`.
+On another platform that one feature reports it is unavailable and leaves the
+ink untouched.
 
 ## Layout
 
-    src/model/     document types, board store, undo history
-    src/canvas/    camera, ink, geometry, renderer, interaction stage
-    src/storage/   board storage (IndexedDB in the browser build)
-    src/ui/        top bar, left rail, ink toolbar, create panel, gallery
-    src/export/    PNG and PDF export, gallery thumbnails
-    src/import/    PDF page import
-    tools/         headless checks that drive the built app with a simulated pen
+| Path | What lives there |
+| --- | --- |
+| `src/canvas` | The canvas stage: pointer input, ink rendering, camera, hit testing |
+| `src/model` | Document model, the board store, undo, templates |
+| `src/ui` | Toolbar, gallery, panels, dialogs |
+| `src/storage` | IndexedDB persistence, version history, recordings |
+| `src/export`, `src/import` | PNG, SVG, PDF export; image and PDF import |
+| `src/voice`, `src/record` | Voice notes, board recording, speech |
+| `desktop` | Electron main process, preload bridge, Windows Ink script |
+| `scripts` | The one-command Windows build |
+| `docs` | Screenshots and the architecture diagram |
+| `PARITY.md` | What matches Microsoft Whiteboard, what is deliberately different |
 
-## Licence
+## Roadmap
 
-Private project for the owner's own use.
+- MP4 recording instead of WebM, so the output plays anywhere.
+- A presenter view that shows the next staged object.
+- Ink smoothing that keeps sharp corners while removing jitter.
+- Import a Microsoft Whiteboard export, if the file format stays readable.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
